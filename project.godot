@@ -1,0 +1,43 @@
+config_version=5
+
+[application]
+
+config/name="Fireworks"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Fuegos Artificiales"
+config/version="1.12"
+config/quit_on_go_back=false
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+boot_splash/bg_color=Color(0.01, 0.012, 0.03, 1)
+boot_splash/show_image=false
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=6
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+pointing/emulate_mouse_from_touch=true
+sensors/enable_gyroscope=true
+
+[internationalization]
+
+locale/fallback="es"
+
+[rendering]
+
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+
+[shader_globals]
+
+pan={
+"type": "vec2",
+"value": Vector2(0, 0)
+}

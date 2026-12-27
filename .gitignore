@@ -1,0 +1,25 @@
+# Godot
+.godot/
+.import/
+/android/
+*.tmp
+
+# Compilados: se publican en Releases
+*.apk
+*.aab
+*.idsig
+*.exe
+*.pck
+*.zip
+/build/
+
+# Claves de firma: nunca en el repositorio
+*.keystore
+*.jks
+export_credentials.cfg
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
