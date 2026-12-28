@@ -31,6 +31,7 @@ const EN := {
 	"Controles ocultos. Vuelven con Atrás o con tres dedos un segundo.": "Controls hidden. Press Back or hold three fingers for a second to show them.",
 	"Controles ocultos. Vuelven con la tecla H.": "Controls hidden. Press H to show them.",
 	"Sonido": "Sound", "Lanzar con cohetes": "Launch with rockets", "Cámara lenta": "Slow motion", "Mostrar FPS": "Show FPS",
+	"Estilo de imagen": "Image style", "Natural": "Natural", "Cine": "Cinema", "Realista": "Realistic",
 	"Calidad": "Quality", "Baja": "Low", "Media": "Medium", "Alta": "High",
 	# Cámara
 	"Permite el uso de la cámara para ver los fuegos sobre el cielo real.": "Allow camera access to see the fireworks over the real sky.",

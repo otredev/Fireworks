@@ -12,6 +12,13 @@ uniform float aspect = 1.7778;
 uniform float t = 0.0;
 uniform float bloom = 1.0;
 uniform bool agua = false;
+// Estilo de imagen (ver ESTILOS en main.gd). Con estos valores, la imagen queda como siempre.
+uniform float tonos = 0.0;      // fuegos calidos, sombras frias
+uniform float satura = 1.0;
+uniform float blanco = 0.0;     // el centro muy vivo pasa a blanco
+uniform float halacion = 0.0;   // borde calido alrededor de lo brillante, como en pelicula
+uniform float grano = 0.0;
+uniform float vineta = 0.35;
 uniform float halo = 1.0;   // resplandor ancho, el que parece bruma
 const float HY = 0.80;
 
@@ -34,7 +41,9 @@ vec3 soft(sampler2D s, vec2 uv) {
 		+ (texture(s, vec2(h0.x, h1.y)).rgb * g0.x + texture(s, h1).rgb * g1.x) * g1.y;
 }
 vec3 glow(vec2 uv) {
-	return (soft(b1, uv) * 0.20 + soft(b2, uv) * 0.17 + soft(b3, uv) * 0.14 + (soft(b4, uv) * 0.11 + soft(b5, uv) * 0.09) * halo) * bloom;
+	vec3 g3 = soft(b3, uv);
+	vec3 c = (soft(b1, uv) * 0.20 + soft(b2, uv) * 0.17 + g3 * 0.14 + (soft(b4, uv) * 0.11 + soft(b5, uv) * 0.09) * halo) * bloom;
+	return c + max(g3.r, max(g3.g, g3.b)) * vec3(1.0, 0.26, 0.06) * 0.10 * halacion;
 }
 vec3 tone(vec3 x) {
 	x = mat3(vec3(0.93, 0.035, 0.035), vec3(0.035, 0.93, 0.035), vec3(0.035, 0.035, 0.93)) * x;
@@ -67,10 +76,22 @@ void fragment() {
 		c += vec3(0.0006, 0.001, 0.002);
 		c += glow(uv) * 0.6;
 	}
+	float vivo = max(c.r, max(c.g, c.b));
+	c = mix(c, vec3(vivo) * vec3(1.0, 0.95, 0.88), blanco * smoothstep(0.9, 6.0, vivo));
+	c = max(vec3(0.0), mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, satura));
 	c = tone(c * 1.15);
+	// Se multiplica, no se suma: el cielo negro sigue siendo negro.
+	float claro = dot(c, vec3(0.30, 0.55, 0.15));
+	c *= mix(vec3(1.0), mix(vec3(0.72, 1.0, 1.16), vec3(1.07, 1.0, 0.88), smoothstep(0.02, 0.45, claro)), tonos);
 	c = mix(12.92 * c, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 	vec2 q = uv - 0.5;
-	c *= 1.0 - dot(q, q) * 0.35;
+	c *= 1.0 - dot(q, q) * vineta;
 	c += (fract(sin(dot(FRAGCOORD.xy + fract(t) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 110.0;
+	if (grano > 0.0) {
+		vec2 g = floor(FRAGCOORD.xy / 1.5) + floor(fract(t * 0.37) * 60.0) * vec2(17.0, 43.0);
+		float z = fract(sin(dot(g, vec2(12.9898, 78.233))) * 43758.5453) + fract(sin(dot(g, vec2(39.346, 11.135))) * 24634.6345) - 1.0;
+		float l = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);
+		c += z * grano * (0.22 + 1.6 * sqrt(l) * (1.0 - 0.75 * l));
+	}
 	COLOR = vec4(c, 1.0);
 }

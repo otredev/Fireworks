@@ -14,10 +14,18 @@ const HORIZONTE := 0.80
 const SONIDO := 343.0        # m/s: el estallido se oye después de verse
 const ESTELA_SEG := 14
 const CALIDAD := [
-	{nombre = "Baja", escala = 0.6, chispas = 0.55, sueltas = 0.45, humo = 5},
-	{nombre = "Media", escala = 0.85, chispas = 1.0, sueltas = 0.8, humo = 9},
-	{nombre = "Alta", escala = 1.0, chispas = 1.5, sueltas = 1.0, humo = 14},
+	{nombre = "Baja", escala = 0.6, chispas = 0.55, sueltas = 0.45, humo = 5, hilos = 14},
+	{nombre = "Media", escala = 0.85, chispas = 1.0, sueltas = 0.8, humo = 9, hilos = 30},
+	{nombre = "Alta", escala = 1.0, chispas = 1.5, sueltas = 1.0, humo = 14, hilos = 48},
 ]
+
+## Cómo se ve la imagen. «real» añade además humo de las estrellas e imperfecciones en los fuegos.
+const ESTILOS := [
+	{nombre = "Natural", tonos = 0.0, satura = 1.0, blanco = 0.0, halacion = 0.0, grano = 0.0, vineta = 0.35, real = false},
+	{nombre = "Cine", tonos = 1.2, satura = 0.9, blanco = 0.5, halacion = 1.0, grano = 0.035, vineta = 0.95, real = false},
+	{nombre = "Realista", tonos = 0.25, satura = 0.84, blanco = 0.85, halacion = 0.35, grano = 0.045, vineta = 0.4, real = true},
+]
+const ESTALLIDOS := 8
 
 const FONDOS := ["Cielo estrellado", "Lago", "Ciudad", "Mi imagen", "Cámara"]
 const AYUDA := "Toca el cielo para lanzar. En el menú eliges el tipo de fuego y el fondo."
@@ -35,6 +43,8 @@ var fijar_cielo := true
 var calidad_auto := true
 var lentitud := 0.0
 var ver_fps := false
+var estilo := 0
+var ultimo_golpe := 0
 var con_cohetes := true       # false: estallan de una vez, sin subir
 var idioma := "auto"
 var pan := Vector2.ZERO
@@ -79,9 +89,12 @@ var dialogo: FileDialog
 
 func _ready() -> void:
 	randomize()
-	for s in ["chispas", "cohete", "humo", "destello", "vela", "fondo", "reducir", "final"]:
+	for s in ["chispas", "cohete", "humo", "hilos", "destello", "vela", "fondo", "reducir", "final"]:
 		sh[s] = load("res://shaders/%s.gdshader" % s)
-	for a in ["estallido1", "estallido2", "estallido3", "salida", "crepitar", "siseo"]:
+	var sonidos := ["salida", "crepitar", "siseo", "eco1", "eco2"]
+	for i in ESTALLIDOS:
+		sonidos.append("estallido%d" % (i + 1))
+	for a in sonidos:
 		audio[a] = load("res://audio/%s.res" % a)
 	var fn := FastNoiseLite.new()
 	fn.frequency = 0.02
@@ -97,6 +110,7 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	c.load(AJUSTES)
 	idioma = str(c.get_value("general", "idioma", "auto"))
+	estilo = clampi(int(c.get_value("general", "estilo", 0)), 0, ESTILOS.size() - 1)
 	con_cohetes = bool(c.get_value("general", "cohetes", true))
 	if not idioma in Idioma.OPCIONES:
 		idioma = "auto"
@@ -121,6 +135,7 @@ func _ready() -> void:
 	menu.crear(self)
 	menu.marcar_calidad(calidad)
 	menu.marcar_idioma(idioma)
+	menu.marcar_estilo(estilo)
 	menu.marcar_espectaculo(espectaculo)
 	menu.avisar(AYUDA, 5.0)       # solo al abrir la app
 	camara.estado.connect(menu.avisar)
@@ -340,6 +355,7 @@ func poner_fondo(i: int) -> void:
 	fondo.set_shader_parameter("modo", i)
 	final_mat.set_shader_parameter("agua", con_agua())
 	final_mat.set_shader_parameter("halo", 0.25 if i == 0 else (0.6 if i == 4 else 1.0))
+	_aplicar_estilo()
 	menu.marcar_fondo(i)
 	if i == 4:
 		camara.encender()
@@ -427,6 +443,7 @@ func guardar() -> void:
 	c.set_value("fondo", "giro", camara.giro_extra)
 	c.set_value("general", "idioma", idioma)
 	c.set_value("general", "cohetes", con_cohetes)
+	c.set_value("general", "estilo", estilo)
 	c.set_value("render", "calidad", calidad)
 	c.set_value("render", "auto", calidad_auto)
 	c.save(AJUSTES)
@@ -527,6 +544,8 @@ func lanzar(destino: Vector3, que := "", color := Vector3.ZERO, escala := 1.0) -
 	m.set_shader_parameter("rise", sube)
 	m.set_shader_parameter("n", 420.0)
 	m.set_shader_parameter("power", randf_range(0.5, 1.1))
+	if ESTILOS[estilo].real:       # la mayoría sube casi recta; alguno se tuerce de verdad
+		m.set_shader_parameter("desvio", Vector2(randfn(0.0, 6.0) + (randf_range(-20, 20) if randf() < 0.15 else 0.0), randf_range(3.0, 9.0)))
 	var nodo := _dibujo(_malla(420, false), m, capa_fuego, desde)
 	cohetes.append({nodo = nodo, mat = m, t = 0.0, sube = sube, destino = destino, tipo = que, color = color, escala = escala, hecho = false})
 	_sonar_luego("salida", desde, -13.0, randf_range(0.85, 1.15))
@@ -569,6 +588,14 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 	elif forma == "Espiral":
 		giro = Basis.from_euler(Vector3(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6), randf() * TAU))
 	m.set_shader_parameter("rot", giro)
+	var real: bool = ESTILOS[estilo].real
+	if real:
+		var figura: bool = forma in ["Corazón", "Estrella", "Carita feliz", "Mariposa", "Medusa"] or d.has("puntos")
+		m.set_shader_parameter("sesgo", Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)).limit_length(2.0) * (0.03 if figura else 0.065))
+		m.set_shader_parameter("fallo", 0.04 if figura else 0.09)
+		if figura:                 # la bomba gira al subir: la figura casi nunca queda derecha ni de frente
+			m.set_shader_parameter("incl", Basis.from_euler(Vector3(randfn(0, 0.22), randfn(0, 0.32), randfn(0, 0.2)).limit_length(0.85)))
+			m.set_shader_parameter("turbio", 0.4)
 	if d.has("puntos"):
 		if not d.has("textura"):
 			var im := Image.create(d.puntos.size(), 2, false, Image.FORMAT_RGBAF)
@@ -589,6 +616,8 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 		e.nodos.append(nc)
 		e.fin = maxf(e.fin, float(d.life) * 1.15 + 1.4)
 		_sonar_luego("crepitar", pos, -9.0, randf_range(0.92, 1.1), float(d.life) * 0.85)
+	if real and not directo:
+		_hilos(m, n, d, pos)
 	if directo:
 		_sonar_luego("siseo", pos, -14.0, randf_range(0.9, 1.1))
 	var f := _mat("destello")
@@ -599,17 +628,46 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 	e.mats.append(f)
 	e.nodos.append(_dibujo(_malla(1, false), f, capa_fuego, pos))
 	estallidos.append(e)
-	if humos.size() < 26:
-		var h := _mat("humo")
-		h.set_shader_parameter("noise_tex", ruido)
-		h.set_shader_parameter("radius", radio * 0.8)
-		h.set_shader_parameter("wind", viento)
-		h.set_shader_parameter("life", 9.0)
-		h.set_shader_parameter("density", 0.3 if d.has("puntos") else 0.8)
-		humos.append({nodo = _dibujo(_malla(CALIDAD[calidad].humo, false), h, capa_humo, pos), mat = h, t = 0.0, pos = pos})
+	_nube(pos, radio, 0.3 if d.has("puntos") else 0.8)
 	if directo:
 		return
 	_estallido(d, pos, escala)
+
+
+## Nube de humo. En estilo realista dura más y se acumula, pero con menos piezas: cuesta lo mismo.
+func _nube(pos: Vector3, radio: float, densidad: float) -> void:
+	if humos.size() >= 26:
+		return
+	var real: bool = ESTILOS[estilo].real
+	var h := _mat("humo")
+	var vida := 13.0 if real else 9.0
+	h.set_shader_parameter("noise_tex", ruido)
+	h.set_shader_parameter("radius", radio * 0.8)
+	h.set_shader_parameter("wind", viento)
+	h.set_shader_parameter("life", vida)
+	h.set_shader_parameter("density", densidad * (0.8 if real else 1.0))
+	h.set_shader_parameter("reparto", 1.0 if real else 0.0)
+	var piezas: int = CALIDAD[calidad].humo
+	if real:
+		piezas = maxi(4, piezas * 2 / 3)
+	humos.append({nodo = _dibujo(_malla(piezas, false), h, capa_humo, pos), mat = h, t = 0.0, pos = pos, vida = vida, brillo = 0.24 if real else 0.16})
+
+
+## Hilos de humo: siguen la misma trayectoria que algunas de las estrellas.
+func _hilos(chispas: ShaderMaterial, n: int, d: Dictionary, pos: Vector3) -> void:
+	if humos.size() >= 26:
+		return
+	var cuantos := mini(n, int(CALIDAD[calidad].hilos))
+	var vida := minf(7.0, float(d.life) + 2.6)
+	var h := chispas.duplicate() as ShaderMaterial
+	h.shader = sh.hilos
+	h.set_shader_parameter("noise_tex", ruido)
+	h.set_shader_parameter("hilos", float(cuantos))
+	h.set_shader_parameter("dura", vida)
+	h.set_shader_parameter("density", 0.19)
+	var nodo := _dibujo(_malla(cuantos, true), h, capa_humo, pos)
+	h.set_shader_parameter("seed", chispas.get_shader_parameter("seed"))
+	humos.append({nodo = nodo, mat = h, t = 0.0, pos = pos, vida = vida, brillo = 0.3})
 
 
 ## Vela romana: velocidad justa para que cada bola se apague al llegar a la altura pedida.
@@ -674,6 +732,8 @@ func _lanzar_efecto(d: Dictionary, pos: Vector3, escala := 1.0) -> Dictionary:
 	var e := {mats = [m], nodos = [nodo], t = 0.0, fin = d.dura + 1.5, vida = d.dura, pos = pos, color = d.color, otro = d.color, escala = 0.6,
 		destello = _mat("destello"), fuerza = 0.0, rastro = rastro, resto = 0.0, meta = pos, sigue = d.sigue, quieta = 0.0}
 	estallidos.append(e)
+	if not d.directo and ESTILOS[estilo].real:
+		_nube(pos, 90.0 * escala, 0.7)
 	if not d.directo:              # los que suben con cohete suenan como los demás: tras el viaje del sonido
 		if d.has("sonido"):
 			_estallido(d, pos, escala)
@@ -802,14 +862,14 @@ func _process(delta: float) -> void:
 	for i in range(humos.size() - 1, -1, -1):
 		var h := humos[i]
 		h.t += dt
-		if h.t > 9.0:
+		if h.t > h.vida:
 			h.nodo.queue_free()
 			humos.remove_at(i)
 			continue
 		var l := Vector3.ZERO
 		for e in estallidos:
 			var q: Vector3 = e.pos - h.pos - Vector3(viento * 1.3 * h.t, 0, 0)
-			l += e.luz * (0.16 / (1.0 + q.length_squared() / 8000.0))
+			l += e.luz * (h.brillo / (1.0 + q.length_squared() / 8000.0))
 		h.mat.set_shader_parameter("light", l)
 		h.mat.set_shader_parameter("t", h.t)
 		h.mat.set_shader_parameter("vp", vp)
@@ -954,7 +1014,7 @@ func reiniciar_espectaculo() -> void:
 
 func _crear_audio() -> void:
 	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
-	for i in 24:
+	for i in 40:
 		var p := AudioStreamPlayer2D.new()
 		p.max_distance = 100000.0
 		p.attenuation = 0.0001
@@ -966,11 +1026,16 @@ func _crear_audio() -> void:
 ## Cada tipo golpea distinto (volumen y tono en tipos.gd) y no hay dos iguales; más grande, más fuerte y grave.
 func _estallido(d: Dictionary, pos: Vector3, escala: float) -> void:
 	var fuerza: float = d.get("volumen", 1.0) * escala
-	var que := "estallido%d" % randi_range(1, 3)
+	ultimo_golpe = (ultimo_golpe + randi_range(1, ESTALLIDOS - 1)) % ESTALLIDOS     # nunca dos seguidos iguales
+	var que := "estallido%d" % (ultimo_golpe + 1)
 	if d.has("sonido") and not str(d.sonido).begins_with("estallido"):
 		que = d.sonido
-	if fuerza > 0.0:
-		_sonar_luego(que, pos, -3.0 + linear_to_db(fuerza) + randf_range(-1.8, 1.2), randf_range(0.9, 1.1) * float(d.get("tono", 1.0)) / sqrt(escala))
+	if fuerza <= 0.0:
+		return
+	var tono := float(d.get("tono", 1.0)) / sqrt(escala)
+	_sonar_luego(que, pos, -3.0 + linear_to_db(fuerza) + randf_range(-1.8, 1.2), randf_range(0.9, 1.1) * tono)
+	if fuerza > 0.35:              # el eco vuelve del otro lado, más grave y tarde
+		_sonar_luego("eco%d" % randi_range(1, 2), Vector3(-pos.x * 0.8 + randf_range(-60, 60), pos.y, pos.z), -13.0 + linear_to_db(fuerza), randf_range(0.88, 1.08) * lerpf(1.0, tono, 0.5), randf_range(0.45, 0.95))
 
 
 ## Sonidos que un efecto en línea suelta después del primero.
@@ -992,6 +1057,8 @@ func _sonar_luego(que: String, pos: Vector3, db: float, tono: float, extra := 0.
 func _sonar(s: Dictionary) -> void:
 	if not sonido:
 		return
+	if s.que.begins_with("eco") and voces.filter(func(v: AudioStreamPlayer2D) -> bool: return v.playing).size() > 24:
+		return                     # en una traca, las explosiones tienen preferencia sobre los ecos
 	for p in voces:
 		if not p.playing:
 			var v := get_viewport_rect().size
@@ -1077,6 +1144,21 @@ func poner_idioma(cual: String) -> void:
 	menu.marcar_remoto(remoto.resumen, remoto.version_nueva())
 	menu.marcar_idioma(cual)
 	guardar()
+
+
+func poner_estilo(i: int) -> void:
+	estilo = i
+	_aplicar_estilo()
+	_preparar_mallas()
+	menu.marcar_estilo(i)
+	guardar()
+
+
+func _aplicar_estilo() -> void:
+	# Sobre la cámara, a media fuerza: el filtro también cambiaría lo que se ve de verdad.
+	var f := 0.5 if tipo_fondo == 4 else 1.0
+	for k in ["tonos", "satura", "blanco", "halacion", "grano", "vineta"]:
+		final_mat.set_shader_parameter(k, lerpf(ESTILOS[0][k], ESTILOS[estilo][k], f))
 
 
 func poner_cohetes(si: bool) -> void:

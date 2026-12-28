@@ -45,6 +45,7 @@ var fila_brillo: Control
 var fila_camara: Control
 var btn_otra: Button
 var btn_calidad: Array[Button] = []
+var btn_estilo: Array[Button] = []
 var btn_idioma: Array[Button] = []
 var _toque_estrella := -1
 var quieto := 0.0
@@ -452,6 +453,25 @@ func _pagina_ajustes() -> Control:
 	v.add_child(_interruptor("Lanzar con cohetes", app.con_cohetes, app.poner_cohetes))
 	v.add_child(_interruptor("Cámara lenta", app.lenta, func(x: bool) -> void: app.lenta = x))
 	v.add_child(_interruptor("Mostrar FPS", app.ver_fps, func(x: bool) -> void: app.ver_fps = x))
+	var le := Label.new()
+	le.text = "Estilo de imagen"
+	le.custom_minimum_size.y = 34
+	le.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	v.add_child(le)
+	var he := HBoxContainer.new()
+	he.add_theme_constant_override("separation", 6)
+	v.add_child(he)
+	for i in app.ESTILOS.size():
+		var b := Button.new()
+		b.theme_type_variation = "Ficha"
+		b.text = app.ESTILOS[i].nombre
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size.y = 46
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(app.poner_estilo.bind(i))
+		he.add_child(b)
+		btn_estilo.append(b)
 	var l := Label.new()
 	l.text = "Calidad"
 	l.custom_minimum_size.y = 34
@@ -635,6 +655,11 @@ func marcar_fondo(i: int) -> void:
 func marcar_calidad(i: int) -> void:
 	for k in 3:
 		btn_calidad[k].set_pressed_no_signal(k == i)
+
+
+func marcar_estilo(i: int) -> void:
+	for k in btn_estilo.size():
+		btn_estilo[k].set_pressed_no_signal(k == i)
 
 
 func marcar_idioma(cual: String) -> void:

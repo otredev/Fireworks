@@ -29,8 +29,15 @@ The interface is available in English and Spanish. It follows the device languag
 | Change the background | B | Menu > Background |
 | Hide the controls | H | Menu > Settings |
 | Launch with or without rockets | Menu > Settings | Menu > Settings |
+| Image style | Menu > Settings | Menu > Settings |
 | Bring the controls back | H | Back, or hold three fingers for one second |
 | Full screen | F11 | |
+
+Image styles:
+
+- **Natural**: the default look.
+- **Cinema**: warm highlights, cool shadows, film grain and a darker frame.
+- **Realistic**: softer colors, faint smoke threads from each star, and imperfections such as tilted shapes, uneven bursts and stars that fail to light.
 
 The show uses whatever is selected: all fireworks, favorites only, or a single type.
 

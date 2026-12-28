@@ -7,6 +7,7 @@ uniform float life = 9.0;
 uniform float wind = 3.0;
 uniform float density = 1.0;
 uniform vec3 light = vec3(0.0);
+uniform float reparto = 0.0;   // 1: la luz entra por el centro de la nube, no pareja
 varying vec2 v_uv;
 varying flat vec2 v_off;
 varying float v_a;
@@ -29,6 +30,6 @@ void fragment() {
 	float n2 = texture(noise_tex, v_uv * 0.55 - v_off - vec2(0.0, t * 0.011)).r;
 	float a = smoothstep(1.0, 0.0, d + (n1 - 0.5) * 0.9) * smoothstep(0.28, 0.8, n1 * 0.6 + n2 * 0.4) * smoothstep(1.0, 0.7, d);
 	a *= v_a * 0.6;
-	vec3 lit = vec3(0.004, 0.005, 0.009) + light * (0.5 + 0.7 * n2);
+	vec3 lit = vec3(0.004, 0.005, 0.009) + light * (0.5 + 0.7 * n2) * mix(1.0, 0.45 + 1.5 * exp(-d * 2.2) * n1 * 1.6, reparto);
 	COLOR = vec4(lit * a, a);
 }
