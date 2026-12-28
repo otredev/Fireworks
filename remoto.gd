@@ -35,6 +35,7 @@ const NUMEROS := {
 	"freno": ["drag", 0.4, 5.0], "parpadeo": ["strobe", 0.0, 1.0], "desorden": ["spread", 0.0, 0.6],
 	"bolas": ["bolas", 1.0, 30.0], "ritmo": ["ritmo", 0.15, 3.0], "cola": ["cola", 0.3, 5.0],
 	"centro": ["core", 0.0, 0.8], "remolino": ["remolino", 0.0, 40.0], "barrido": ["barrido", -0.6, 0.6],
+	"volumen": ["volumen", 0.0, 2.0], "tono": ["tono", 0.5, 2.0],
 }
 const COLORES := {
 	"rojo": Tipos.ROJO, "verde": Tipos.VERDE, "azul": Tipos.AZUL, "violeta": Tipos.VIOLETA, "morado": Tipos.VIOLETA,
@@ -327,6 +328,7 @@ func _efecto(tipos: Dictionary, nombre: String, t: String) -> void:
 	var d := {cat = "Nuevos", busca = str(p.get("busca", "")).left(120), directo = true, efecto = _compilados[clave],
 		n = int(num.call("n", 200.0, 1.0, 5000.0)), dura = num.call("duracion", 5.0, 0.5, 40.0), sigue = sigue,
 		azar = not sigue and not simple(p.get("azar", "si")) in ["no", "false", "0"]}
+	d.directo = sigue or not simple(p.get("cohete", "no")) in ["si", "true", "1"]     # con cohete, sube antes de estallar
 	Idioma.anotar(nombre, str(p.get("en", "")).left(24))
 	if str(p.get("categoria", "")) != "":
 		d.cat = str(p.categoria).left(24)
@@ -334,6 +336,14 @@ func _efecto(tipos: Dictionary, nombre: String, t: String) -> void:
 	d.color = c if c != Vector3.ZERO else Tipos.ORO
 	if p.get("sonido", "") in Efectos.SONIDOS:
 		d.sonido = p.sonido
+	d.volumen = num.call("volumen", 1.0, 0.0, 2.0)
+	d.tono = num.call("tono", 1.0, 0.5, 2.0)
+	# «crepitar 1.9, estallido1 1.1 0.2»: más sonidos, con el segundo en que suenan y su tamaño (1 = normal).
+	d.sonidos2 = []
+	for trozo in str(p.get("sonido2", "")).split(",", false):
+		var s := trozo.strip_edges().split(" ", false)
+		if s.size() >= 2 and s[0] in Efectos.SONIDOS and s[1].is_valid_float() and d.sonidos2.size() < 12:
+			d.sonidos2.append([s[0], clampf(s[1].to_float(), 0.0, d.dura), clampf(s[2].to_float(), 0.02, 2.0) if s.size() > 2 else 1.0])
 	var dib := _dibujo(p.get("icono", ""))
 	if not dib.is_empty():
 		d.icono = dib

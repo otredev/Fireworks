@@ -35,6 +35,7 @@ var fijar_cielo := true
 var calidad_auto := true
 var lentitud := 0.0
 var ver_fps := false
+var con_cohetes := true       # false: estallan de una vez, sin subir
 var idioma := "auto"
 var pan := Vector2.ZERO
 var tipo := ""               # "" = al azar, "*" = al azar de favoritos
@@ -96,6 +97,7 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	c.load(AJUSTES)
 	idioma = str(c.get_value("general", "idioma", "auto"))
+	con_cohetes = bool(c.get_value("general", "cohetes", true))
 	if not idioma in Idioma.OPCIONES:
 		idioma = "auto"
 	Idioma.iniciar(idioma)
@@ -424,6 +426,7 @@ func guardar() -> void:
 	c.set_value("fondo", "brillo", brillo)
 	c.set_value("fondo", "giro", camara.giro_extra)
 	c.set_value("general", "idioma", idioma)
+	c.set_value("general", "cohetes", con_cohetes)
 	c.set_value("render", "calidad", calidad)
 	c.set_value("render", "auto", calidad_auto)
 	c.save(AJUSTES)
@@ -501,7 +504,7 @@ func lanzar(destino: Vector3, que := "", color := Vector3.ZERO, escala := 1.0) -
 	# En vertical el cielo es más estrecho: los fuegos se reducen para que quepan.
 	escala *= clampf(ancho_mundo() / 420.0, 0.6, 1.0)
 	var ficha: Dictionary = Tipos.TIPOS[que]
-	if ficha.has("efecto"):
+	if ficha.has("efecto") and ficha.directo:
 		_lanzar_efecto(ficha, destino)
 		return
 	if ficha.get("directo", false):
@@ -513,6 +516,9 @@ func lanzar(destino: Vector3, que := "", color := Vector3.ZERO, escala := 1.0) -
 				_vela_romana(ficha, p, maxf(60.0, destino.y - p.y))
 				return
 		estallar(p, que, color, escala)
+		return
+	if not con_cohetes:
+		estallar(destino, que, color, escala)
 		return
 	var desde := Vector3(lerpf(-pan.x * DIST / FOCAL, destino.x, 0.82) + randf_range(-8, 8), suelo(), destino.z)
 	var sube := sqrt(2.0 * maxf(20.0, destino.y - desde.y) / 9.8) * 0.36 + 0.35
@@ -530,6 +536,9 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 	if not Tipos.TIPOS.has(que):
 		return                     # se retiró mientras subía el cohete
 	var d: Dictionary = Tipos.TIPOS[que]
+	if d.has("efecto"):
+		_lanzar_efecto(d, pos, escala)
+		return
 	if color == Vector3.ZERO:
 		color = d.get("color", Tipos.COLORES.pick_random())
 	var otro: Vector3 = Tipos.COLORES.pick_random() if d.get("dos_colores", false) and (randf() < 0.6 or d.has("contraste")) else color
@@ -600,7 +609,7 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 		humos.append({nodo = _dibujo(_malla(CALIDAD[calidad].humo, false), h, capa_humo, pos), mat = h, t = 0.0, pos = pos})
 	if directo:
 		return
-	_sonar_luego("estallido%d" % randi_range(1, 3), pos, -3.0 + linear_to_db(escala), randf_range(0.85, 1.12) / sqrt(escala))
+	_estallido(d, pos, escala)
 
 
 ## Vela romana: velocidad justa para que cada bola se apague al llegar a la altura pedida.
@@ -650,7 +659,7 @@ func _chispas_efecto(d: Dictionary) -> int:
 
 
 ## Efecto con código propio, llegado de Firestore.
-func _lanzar_efecto(d: Dictionary, pos: Vector3) -> Dictionary:
+func _lanzar_efecto(d: Dictionary, pos: Vector3, escala := 1.0) -> Dictionary:
 	var m := ShaderMaterial.new()
 	m.shader = d.efecto
 	var n := _chispas_efecto(d)
@@ -665,12 +674,18 @@ func _lanzar_efecto(d: Dictionary, pos: Vector3) -> Dictionary:
 	var e := {mats = [m], nodos = [nodo], t = 0.0, fin = d.dura + 1.5, vida = d.dura, pos = pos, color = d.color, otro = d.color, escala = 0.6,
 		destello = _mat("destello"), fuerza = 0.0, rastro = rastro, resto = 0.0, meta = pos, sigue = d.sigue, quieta = 0.0}
 	estallidos.append(e)
+	if not d.directo:              # los que suben con cohete suenan como los demás: tras el viaje del sonido
+		if d.has("sonido"):
+			_estallido(d, pos, escala)
+		_otros_sonidos(d, pos, escala, Vector3(pos.x, pos.y, pos.z + DIST).length() / SONIDO)
+		return e
+	_otros_sonidos(d, pos, escala, 0.0)
 	if d.has("sonido"):
 		var largo: float = audio[d.sonido].get_length()
 		var cada := largo - 0.9
 		for i in (int(d.dura / cada) + 1 if d.sonido == "siseo" else 1):
 			if d.dura - i * cada > 1.0 or i == 0:
-				pendientes.append({que = d.sonido, pos = pos, db = -10.0, tono = randf_range(0.97, 1.03), en = i * cada})
+				pendientes.append({que = d.sonido, pos = pos, db = -10.0 + linear_to_db(maxf(0.001, d.volumen)), tono = randf_range(0.97, 1.03), en = i * cada})
 	return e
 
 
@@ -884,6 +899,9 @@ func _dirigir(_dt: float) -> void:
 
 ## Con un tipo o «Al azar de favoritos» elegido, el espectáculo usa solo esos fuegos.
 func _dirigir_elegidos() -> void:
+	if tipo != "*" and not Tipos.TIPOS.has(tipo):
+		menu.elegir("", false)      # lo elegido ya no existe
+		return
 	if Tipos.TIPOS.get(tipo, {}).get("sigue", false):
 		if en_mano.is_empty() or en_mano.t > en_mano.vida:
 			en_mano = _lanzar_efecto(Tipos.TIPOS[tipo], _a_mundo(get_viewport_rect().size * 0.5))
@@ -943,6 +961,27 @@ func _crear_audio() -> void:
 		p.panning_strength = 0.8
 		add_child(p)
 		voces.append(p)
+
+
+## Cada tipo golpea distinto (volumen y tono en tipos.gd) y no hay dos iguales; más grande, más fuerte y grave.
+func _estallido(d: Dictionary, pos: Vector3, escala: float) -> void:
+	var fuerza: float = d.get("volumen", 1.0) * escala
+	var que := "estallido%d" % randi_range(1, 3)
+	if d.has("sonido") and not str(d.sonido).begins_with("estallido"):
+		que = d.sonido
+	if fuerza > 0.0:
+		_sonar_luego(que, pos, -3.0 + linear_to_db(fuerza) + randf_range(-1.8, 1.2), randf_range(0.9, 1.1) * float(d.get("tono", 1.0)) / sqrt(escala))
+
+
+## Sonidos que un efecto en línea suelta después del primero.
+func _otros_sonidos(d: Dictionary, pos: Vector3, escala: float, viaje: float) -> void:
+	for s: Array in d.get("sonidos2", []):
+		var fuerza: float = s[2] * d.get("volumen", 1.0) * escala
+		if fuerza <= 0.0:
+			continue
+		var golpe: bool = s[0].begins_with("estallido")
+		pendientes.append({que = s[0], pos = pos + Vector3(randf_range(-60, 60), 0, 0), db = (-3.0 if golpe else -8.0) + linear_to_db(fuerza) + randf_range(-1.5, 1.5),
+			tono = randf_range(0.92, 1.1) * (minf(2.2, 1.0 / sqrt(s[2])) if golpe else 1.0), en = viaje + s[1] + randf_range(-0.02, 0.02)})
 
 
 func _sonar_luego(que: String, pos: Vector3, db: float, tono: float, extra := 0.0) -> void:
@@ -1037,6 +1076,11 @@ func poner_idioma(cual: String) -> void:
 	remoto.traducir()
 	menu.marcar_remoto(remoto.resumen, remoto.version_nueva())
 	menu.marcar_idioma(cual)
+	guardar()
+
+
+func poner_cohetes(si: bool) -> void:
+	con_cohetes = si
 	guardar()
 
 

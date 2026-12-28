@@ -9,7 +9,7 @@ extends RefCounted
 ##   A mano: t, dura, n, seed, viento, origin, color, suelo, PI, hash3(a, b), rand_dir(r), mano(edad)
 ##   mano(edad): dónde estaba el dedo hace «edad» segundos.
 
-const OPCIONES := ["n", "duracion", "sigue", "categoria", "busca", "icono", "color", "sonido", "requiere", "azar"]
+const OPCIONES := ["n", "duracion", "sigue", "categoria", "busca", "icono", "color", "sonido", "sonido2", "volumen", "tono", "cohete", "requiere", "azar"]
 const SONIDOS := ["siseo", "crepitar", "salida", "estallido1", "estallido2", "estallido3"]
 const RASTRO := 32
 const PASO := 0.03

@@ -449,6 +449,7 @@ func _pagina_ajustes() -> Control:
 	nota.add_theme_color_override("font_color", TENUE)
 	v.add_child(nota)
 	v.add_child(_interruptor("Sonido", app.sonido, app.poner_sonido))
+	v.add_child(_interruptor("Lanzar con cohetes", app.con_cohetes, app.poner_cohetes))
 	v.add_child(_interruptor("Cámara lenta", app.lenta, func(x: bool) -> void: app.lenta = x))
 	v.add_child(_interruptor("Mostrar FPS", app.ver_fps, func(x: bool) -> void: app.ver_fps = x))
 	var l := Label.new()

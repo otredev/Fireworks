@@ -28,6 +28,7 @@ The interface is available in English and Spanish. It follows the device languag
 | Start or pause the show | Space | Top-right button |
 | Change the background | B | Menu > Background |
 | Hide the controls | H | Menu > Settings |
+| Launch with or without rockets | Menu > Settings | Menu > Settings |
 | Bring the controls back | H | Back, or hold three fingers for one second |
 | Full screen | F11 | |
 
@@ -111,6 +112,8 @@ Medusa       = oculto
 | `centro` | Share of sparks in the core | 0 to 0.8 |
 | `remolino` | Swarming motion | 0 to 40 |
 | `crepita` | Crackling at the end | `sí` |
+| `volumen` | Loudness of the explosion (1.13+) | 0 to 2 |
+| `tono` | Pitch of the explosion, lower is deeper (1.13+) | 0.5 to 2 |
 | `categoría` | Menu section | Any text |
 | `en` | Name shown when the app is in English | Up to 24 characters |
 | `busca` | Extra search words | Any text |
@@ -145,7 +148,9 @@ With `explota`, `tamaño` sets the size of each burst.
 For fireworks with entirely new behavior, such as the handheld sparkler. Requires app version 1.11 or later.
 
 One string field per effect. The value is the full contents of a `.txt` file from `efectos/`,
-in the form `options ### code`. The options also accept `en` for the English name. The format is documented in `efectos.gd`.
+in the form `options ### code`. The options also accept `en` for the English name and,
+from version 1.13, `sonido2` for later sounds (`sonido2: crepitar 1.9, estallido1 1.1 0.2`: sound, second, size), `volumen` and `tono`
+as in the table above, and `cohete: sí` to launch a rocket first. The format is documented in `efectos.gd`.
 
 ### `espectaculos` document: custom shows
 
