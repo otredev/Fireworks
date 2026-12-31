@@ -26,10 +26,14 @@ void vertex() {
 }
 void fragment() {
 	float d = dot(v_uv, v_uv);
-	float n1 = texture(noise_tex, v_uv * 0.22 + v_off + vec2(t * 0.006, 0.0)).r;
-	float n2 = texture(noise_tex, v_uv * 0.55 - v_off - vec2(0.0, t * 0.011)).r;
-	float a = smoothstep(1.0, 0.0, d + (n1 - 0.5) * 0.9) * smoothstep(0.28, 0.8, n1 * 0.6 + n2 * 0.4) * smoothstep(1.0, 0.7, d);
-	a *= v_a * 0.6;
-	vec3 lit = vec3(0.004, 0.005, 0.009) + light * (0.5 + 0.7 * n2) * mix(1.0, 0.45 + 1.5 * exp(-d * 2.2) * n1 * 1.6, reparto);
+	// El relieve sale de comparar el ruido con el mismo ruido corrido hacia la luz, que esta en el centro.
+	vec2 u = v_uv * 0.20 + v_off + vec2(t * 0.004, 0.0);
+	float n1 = texture(noise_tex, u).r;
+	float n2 = texture(noise_tex, u * 2.7 - vec2(0.0, t * 0.009)).r;
+	float n3 = texture(noise_tex, u - normalize(v_uv + 0.001) * 0.022).r;
+	float a = smoothstep(0.32, 0.66, n1 * 0.68 + n2 * 0.32 - d * 0.26) * smoothstep(1.0, 0.55, d);
+	a *= v_a * 0.55;
+	float bulto = clamp(0.62 + (n1 - n3) * 5.5 + (n2 - 0.5) * 0.7, 0.12, 1.7);
+	vec3 lit = vec3(0.004, 0.005, 0.009) + light * bulto * mix(1.0, 0.45 + 1.5 * exp(-d * 2.2), reparto);
 	COLOR = vec4(lit * a, a);
 }

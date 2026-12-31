@@ -1,21 +1,11 @@
 shader_type canvas_item;
 render_mode blend_add, unshaded;
 #include "comun.gdshaderinc"
-uniform vec3 target = vec3(0.0, 200.0, 0.0);
-uniform float rise = 2.2;
+#include "subida.gdshaderinc"
 uniform float n = 160.0;
 uniform float power = 1.0;
-uniform vec2 desvio = vec2(0.0);   // estilo realista: metros que se aparta y que serpentea
 varying vec3 v_col;
 varying vec2 v_uv;
-
-vec3 path(float s) {
-	float u = clamp(s / rise, 0.0, 1.0);
-	float e = 1.0 - (1.0 - u) * (1.0 - u);
-	vec3 p = mix(origin, target, vec3(u, e, u));
-	p.x += sin(u * 16.0 + seed) * 0.7 * u + (desvio.x * 4.0 + desvio.y * sin(u * 9.0 + seed)) * u * (1.0 - u);
-	return p;
-}
 
 void vertex() {
 	float id = VERTEX.x;
@@ -27,7 +17,7 @@ void vertex() {
 	if (id < 1.0) {
 		vec3 p = path(t);
 		if (t < rise) {
-			o = project(p) + UV * max(px_per_m(0.0) * 1.1, 1.6) * 2.0;
+			o = project(p) + UV * max(px_per_m(0.0) * 0.8, 1.4) * 2.0;
 			v_col = vec3(1.0, 0.72, 0.4) * 5.0 * power * mix(1.0, 0.25, t / rise);
 		}
 	} else {

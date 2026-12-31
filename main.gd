@@ -89,7 +89,7 @@ var dialogo: FileDialog
 
 func _ready() -> void:
 	randomize()
-	for s in ["chispas", "cohete", "humo", "hilos", "destello", "vela", "fondo", "reducir", "final"]:
+	for s in ["chispas", "cohete", "cola", "humo", "hilos", "destello", "vela", "fondo", "reducir", "final"]:
 		sh[s] = load("res://shaders/%s.gdshader" % s)
 	var sonidos := ["salida", "crepitar", "siseo", "eco1", "eco2"]
 	for i in ESTALLIDOS:
@@ -299,6 +299,36 @@ func _malla(n: int, estela: bool, sueltas := 0) -> ArrayMesh:
 	return m
 
 
+## Solo estelas, con más tramos: para los efectos en línea que las dibujan con detalle.
+func _malla_cintas(n: int) -> ArrayMesh:
+	var clave := "cintas_%d" % n
+	if mallas.has(clave):
+		return mallas[clave]
+	const TRAMOS := 22
+	var v := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var ix := PackedInt32Array()
+	for i in n:
+		for s in TRAMOS + 1:
+			var a := v.size()
+			var u := float(s) / TRAMOS
+			v.append(Vector2(i, u))
+			v.append(Vector2(i, u))
+			uv.append(Vector2(u, -1))
+			uv.append(Vector2(u, 1))
+			if s < TRAMOS:
+				ix.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = ix
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mallas[clave] = m
+	return m
+
+
 func _estrellas(d: Dictionary, densidad := 1.0) -> int:
 	if d.has("puntos"):
 		return d.puntos.size()     # un dibujo usa justo sus puntos
@@ -312,17 +342,21 @@ func _sueltas(d: Dictionary) -> int:
 		return 0
 	if d.get("trail", 0.0) < 0.4 and d.get("glitter", 0.0) < 0.3:
 		return 0
-	var total: float = lerpf(1500.0, 5200.0, d.get("glitter", 0.0))
+	var total: float = lerpf(900.0, 2600.0, d.get("glitter", 0.0))     # el resto del polvo lo dibuja la estela
 	return clampi(roundi(total / d.n * float(CALIDAD[calidad].sueltas)), 2, 44)
 
 
 ## Deja hechas las mallas al abrir o al cambiar de calidad, para que no haya tirones al lanzar.
 func _preparar_mallas() -> void:
 	mallas.clear()
+	_malla(200, false)             # cohete y su cola
+	_malla_cintas(4)
 	for q in Tipos.TIPOS:
 		var d: Dictionary = Tipos.TIPOS[q]
 		if d.has("efecto"):
 			_malla(_chispas_efecto(d), false)
+			if d.has("cintas"):
+				_malla_cintas(_cintas_efecto(d))
 		elif d.has("n"):
 			_malla(_estrellas(d), true, _sueltas(d))
 
@@ -542,13 +576,41 @@ func lanzar(destino: Vector3, que := "", color := Vector3.ZERO, escala := 1.0) -
 	var m := _mat("cohete")
 	m.set_shader_parameter("target", destino)
 	m.set_shader_parameter("rise", sube)
-	m.set_shader_parameter("n", 420.0)
+	m.set_shader_parameter("n", 200.0)
 	m.set_shader_parameter("power", randf_range(0.5, 1.1))
 	if ESTILOS[estilo].real:       # la mayoría sube casi recta; alguno se tuerce de verdad
 		m.set_shader_parameter("desvio", Vector2(randfn(0.0, 6.0) + (randf_range(-20, 20) if randf() < 0.15 else 0.0), randf_range(3.0, 9.0)))
-	var nodo := _dibujo(_malla(420, false), m, capa_fuego, desde)
-	cohetes.append({nodo = nodo, mat = m, t = 0.0, sube = sube, destino = destino, tipo = que, color = color, escala = escala, hecho = false})
+	var nodo := _dibujo(_malla(200, false), m, capa_fuego, desde)
+	var cola := m.duplicate() as ShaderMaterial
+	cola.shader = sh.cola
+	cola.set_shader_parameter("ruido", ruido)
+	var nodo_cola := _dibujo(_malla_cintas(4), cola, capa_fuego, desde)
+	cola.set_shader_parameter("seed", m.get_shader_parameter("seed"))
+	cohetes.append({nodo = nodo, mat = m, nodo_cola = nodo_cola, cola = cola, t = 0.0, sube = sube, destino = destino, tipo = que, color = color, escala = escala, hecho = false})
 	_sonar_luego("salida", desde, -13.0, randf_range(0.85, 1.15))
+
+
+## Los dorados son dorados dos de cada tres veces; si no, de un color, de dos o multicolores.
+## Devuelve los tonos elegidos, o una lista vacía si se queda dorado.
+func _tonos(d: Dictionary) -> Array:
+	if d.has("muestra") or not (d.get("tintes", false) or (d.has("efecto") and d.cat == "Dorados")):
+		return []
+	var azar := randf()
+	if azar < 0.66:
+		return []
+	var t := Tipos.TINTES.duplicate()
+	t.shuffle()
+	if azar < 0.82 and t[0] == Tipos.TINTES[-1]:
+		t.reverse()                # el amarillo solo apenas se distingue del oro
+	return t.slice(0, 1 if azar < 0.82 else (2 if azar < 0.88 else 5))
+
+
+func _entintar(m: ShaderMaterial, tonos: Array) -> void:
+	if not tonos.is_empty():
+		m.set_shader_parameter("app_tonos", float(tonos.size()))
+		var t := PackedVector3Array(tonos)
+		t.resize(5)
+		m.set_shader_parameter("app_tono", t)
 
 
 func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad := 1.0) -> void:
@@ -558,6 +620,7 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 	if d.has("efecto"):
 		_lanzar_efecto(d, pos, escala)
 		return
+	var tonos: Array = _tonos(d) if color == Vector3.ZERO else []
 	if color == Vector3.ZERO:
 		color = d.get("color", Tipos.COLORES.pick_random())
 	var otro: Vector3 = Tipos.COLORES.pick_random() if d.get("dos_colores", false) and (randf() < 0.6 or d.has("contraste")) else color
@@ -570,6 +633,7 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 	var directo: bool = d.get("directo", false)
 	var radio: float = d.r * escala * randf_range(0.92, 1.08)
 	var m := _mat("chispas")
+	m.set_shader_parameter("ruido", ruido)
 	m.set_shader_parameter("n", float(n))
 	# Del suelo: velocidad para llegar a la altura pedida. En el aire: radio por resistencia.
 	m.set_shader_parameter("speed", 1.32 * sqrt(2.0 * float(d.grav) * 190.0 * escala) if d.get("suelo", false) else radio * float(d.drag))
@@ -578,6 +642,10 @@ func estallar(pos: Vector3, que: String, color: Vector3, escala: float, densidad
 			m.set_shader_parameter(k, d[k])
 	m.set_shader_parameter("col_a", color)
 	m.set_shader_parameter("col_b", otro)
+	_entintar(m, tonos)
+	if not tonos.is_empty():       # la luz y el humo también cambian
+		color = tonos[0]
+		otro = tonos[-1]
 	m.set_shader_parameter("col_core", Tipos.COLORES.pick_random())
 	m.set_shader_parameter("wind", viento)
 	m.set_shader_parameter("turbio", 0.1 if float(d.get("spread", 0.06)) < 0.02 else 1.0)
@@ -684,6 +752,7 @@ func _vela_romana(d: Dictionary, pos: Vector3, altura: float) -> void:
 			b = v
 	var vida := log(1.0 + b * k / g) / k
 	var m := _mat("vela")
+	m.set_shader_parameter("ruido", ruido)
 	var ajustes := {bolas = float(d.bolas), ritmo = d.ritmo, speed = b, drag = k, grav = g, life = vida, wind = viento,
 		cola = d.get("cola", 1.0), explota = d.has("explota"), color_fijo = d.color if d.has("base") and not d.get("dos_colores", true) else Vector3.ZERO}
 	for p in ajustes:
@@ -716,6 +785,10 @@ func _chispas_efecto(d: Dictionary) -> int:
 	return maxi(1, int(d.n * minf(1.0, float(CALIDAD[calidad].chispas) * 0.8)))
 
 
+func _cintas_efecto(d: Dictionary) -> int:
+	return maxi(1, int(d.cintas * [0.5, 0.8, 1.0][calidad]))
+
+
 ## Efecto con código propio, llegado de Firestore.
 func _lanzar_efecto(d: Dictionary, pos: Vector3, escala := 1.0) -> Dictionary:
 	var m := ShaderMaterial.new()
@@ -728,8 +801,21 @@ func _lanzar_efecto(d: Dictionary, pos: Vector3, escala := 1.0) -> Dictionary:
 	rastro.resize(Efectos.RASTRO)
 	rastro.fill(pos)
 	m.set_shader_parameter("rastro", rastro)
+	m.set_shader_parameter("ruido", ruido)
+	var tonos := _tonos(d)
+	_entintar(m, tonos)
+	var luz: Vector3 = d.color if tonos.is_empty() else tonos[0]
 	var nodo := _dibujo(_malla(n, false), m, capa_fuego, pos)
-	var e := {mats = [m], nodos = [nodo], t = 0.0, fin = d.dura + 1.5, vida = d.dura, pos = pos, color = d.color, otro = d.color, escala = 0.6,
+	var mats := [m]
+	var nodos := [nodo]
+	if d.has("cintas"):
+		var c := m.duplicate() as ShaderMaterial
+		c.shader = d.efecto_cintas
+		c.set_shader_parameter("n", float(_cintas_efecto(d)))
+		nodos.append(_dibujo(_malla_cintas(_cintas_efecto(d)), c, capa_fuego, pos))
+		c.set_shader_parameter("seed", m.get_shader_parameter("seed"))
+		mats.append(c)
+	var e := {mats = mats, nodos = nodos, t = 0.0, fin = d.dura + 1.5, vida = d.dura, pos = pos, color = luz, otro = luz, escala = 0.6,
 		destello = _mat("destello"), fuerza = 0.0, rastro = rastro, resto = 0.0, meta = pos, sigue = d.sigue, quieta = 0.0}
 	estallidos.append(e)
 	if not d.directo and ESTILOS[estilo].real:
@@ -819,13 +905,15 @@ func _process(delta: float) -> void:
 	for i in range(cohetes.size() - 1, -1, -1):
 		var c := cohetes[i]
 		c.t += dt
-		c.mat.set_shader_parameter("t", c.t)
-		c.mat.set_shader_parameter("vp", vp)
+		for x in [c.mat, c.cola]:
+			x.set_shader_parameter("t", c.t)
+			x.set_shader_parameter("vp", vp)
 		if not c.hecho and c.t >= c.sube:
 			c.hecho = true
 			estallar(c.destino, c.tipo, c.color, c.escala)
 		if c.t > c.sube + 1.0:
 			c.nodo.queue_free()
+			c.nodo_cola.queue_free()
 			cohetes.remove_at(i)
 
 	var luz := Vector3.ZERO
@@ -850,6 +938,9 @@ func _process(delta: float) -> void:
 		var tono: Vector3 = e.color.lerp(e.otro, smoothstep(0.4, 0.6, e.t / e.vida))
 		e.luz = (Vector3(1.0, 0.85, 0.7) * golpe * 1.5 + tono * cuerpo) * e.escala
 		luz += e.luz
+		# El humo es gris y casi no se ve: solo destaca, con un reflejo de color, justo cuando algo estalla.
+		var color_humo := Vector3(0.56, 0.58, 0.63).lerp(tono, 0.10 + 0.62 * exp(-e.t / 0.7) * e.fuerza)
+		e.luz_humo = (Vector3(1.0, 0.92, 0.84) * golpe * 1.5 + color_humo * cuerpo * (0.10 + 1.0 * exp(-e.t / 0.75) * e.fuerza)) * e.escala
 		var w: float = e.luz.length()
 		luz_x += e.pos.x * w
 		peso += w
@@ -866,13 +957,13 @@ func _process(delta: float) -> void:
 			h.nodo.queue_free()
 			humos.remove_at(i)
 			continue
-		var l := Vector3.ZERO
-		for e in estallidos:
-			var q: Vector3 = e.pos - h.pos - Vector3(viento * 1.3 * h.t, 0, 0)
-			l += e.luz * (h.brillo / (1.0 + q.length_squared() / 8000.0))
-		h.mat.set_shader_parameter("light", l)
+		h.mat.set_shader_parameter("light", _luz_humo(h.pos + Vector3(viento * 1.3 * h.t, 0, 0)) * h.brillo)
 		h.mat.set_shader_parameter("t", h.t)
 		h.mat.set_shader_parameter("vp", vp)
+
+	for e in estallidos:           # el humo propio de los fuegos en línea refleja a los demás
+		if e.has("rastro"):
+			e.mats[0].set_shader_parameter("app_luz", _luz_humo(e.pos, e))
 
 	for i in range(pendientes.size() - 1, -1, -1):
 		pendientes[i].en -= dt
@@ -890,6 +981,15 @@ func _process(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("pan", pan)
 	if OS.is_debug_build() and Engine.get_process_frames() % 300 == 299:
 		print("%d FPS, %d estallidos, calidad %s" % [Engine.get_frames_per_second(), estallidos.size(), CALIDAD[calidad].nombre])
+
+
+## Luz que llega a una nube de humo desde lo que está estallando ahora.
+func _luz_humo(pos: Vector3, menos := {}) -> Vector3:
+	var l := Vector3.ZERO
+	for e in estallidos:
+		if not is_same(e, menos):
+			l += e.luz_humo / (1.0 + (e.pos - pos).length_squared() / 8000.0)
+	return l
 
 
 ## Espectáculo automático: solos, parejas, abanicos y una traca final.

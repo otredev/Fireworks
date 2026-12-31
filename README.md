@@ -157,7 +157,8 @@ For fireworks with entirely new behavior, such as the handheld sparkler. Require
 One string field per effect. The value is the full contents of a `.txt` file from `efectos/`,
 in the form `options ### code`. The options also accept `en` for the English name and,
 from version 1.13, `sonido2` for later sounds (`sonido2: crepitar 1.9, estallido1 1.1 0.2`: sound, second, size), `volumen` and `tono`
-as in the table above, and `cohete: sí` to launch a rocket first. The format is documented in `efectos.gd`.
+as in the table above, and `cohete: sí` to launch a rocket first. From version 1.15, `cintas` adds finely detailed trails, and a negative
+`tam` draws textured smoke. The format is documented in `efectos.gd`.
 
 ### `espectaculos` document: custom shows
 

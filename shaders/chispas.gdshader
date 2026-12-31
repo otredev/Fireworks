@@ -5,10 +5,12 @@ render_mode blend_add, unshaded;
 #include "comun.gdshaderinc"
 
 #include "vuelo.gdshaderinc"
+#include "estelas.gdshaderinc"
 
 varying vec3 v_col;
 varying vec2 v_uv;
-varying float v_te;
+varying vec3 v_polvo;
+varying vec4 v_k;             // estela: edad, cuantas motas, cuanto polvo, grosor del hilo
 varying flat float v_id;
 varying flat float v_tipo;     // 0 estela, 1 estrella, 2 chispa suelta
 varying flat float v_largo;    // medio trazo de la estrella, en anchos
@@ -19,7 +21,8 @@ void vertex() {
 	vec2 corner = UV;
 	v_id = id;
 	v_uv = corner;
-	v_te = t;
+	v_polvo = vec3(0.0);
+	v_k = vec4(0.0);
 	v_tipo = seg < -1.5 ? 2.0 : (seg < 0.0 ? 1.0 : 0.0);
 	v_largo = 0.0;
 	vec2 outp = vec2(-100.0);
@@ -94,7 +97,7 @@ void vertex() {
 			float u = tl / li;
 			vec3 p = pos_at(v0, tl, id);
 			vec3 pa = pos_at(v0, max(0.0, tl - 0.022), id);
-			float w = width * mix(0.72, 0.6, glitter) * px_per_m(p.z) * (0.8 + 0.4 * r2.y);
+			float w = width * mix(0.72, 0.42, glitter) * px_per_m(p.z) * (0.8 + 0.4 * r2.y);
 			float wmin = 0.95;
 			float comp = min(1.0, (w * w) / (wmin * wmin));
 			w = max(w, wmin);
@@ -116,41 +119,44 @@ void vertex() {
 			env *= 0.72 + 0.4 * f.x + 0.16 * sin(tl * (9.0 + 8.0 * r2.x) + r2.z * 6.28);
 			float st = strobe * smoothstep(0.35, 0.6, u);
 			env *= mix(1.0, step(0.72, f.y) * 4.0, st);
-			c = k * env * power * 1.15 * mix(1.0, 0.34 * (1.0 - 0.6 * u), glitter) * bright * comp / (1.0 + 0.45 * v_largo);
+			c = k * env * power * 1.15 * mix(1.0, 0.30 * (1.0 - 0.6 * u), glitter) * bright * comp / (1.0 + 0.45 * v_largo);
 			if (env > 0.002) outp = (s1 - eje * l * 0.5) + eje * v_uv.x * w + lado * v_uv.y * w;
 		} else {
 			// Cola incandescente: continua, afilada y con tramos mas y menos vivos.
 			float age = seg * min(trail * (0.7 + 0.6 * r2.z), max(tl, 0.0)) * mix(0.35, 1.0, seg);
 			float te = tl - age;
-			v_te = te;
 			vec3 cae = vec3(wind * 0.7 * age, -8.5 * age * age / (1.0 + age), 0.0);
+			cae += glitter * age * (sin(vec3(17.0, 14.0, 16.0) * te + r2 * 40.0) * 0.17 + sin(vec3(7.0, 9.0, 8.0) * te + r2.zxy * 40.0) * 0.36);
 			vec3 p = pos_at(v0, te, id) + cae;
 			vec3 q = pos_at(v0, te + 0.02, id) + cae;
 			vec2 a = project(p);
 			vec2 tan2 = project(q) - a;
 			float l = length(tan2);
 			tan2 = l > 0.0001 ? tan2 / l : vec2(0.0, 1.0);
-			float w = width * px_per_m(p.z) * mix(0.62, 0.3 + glitter * 0.9, seg);
-			float wm = max(w, 0.8);
-			outp = a + vec2(-tan2.y, tan2.x) * corner.y * wm * 1.8;
-			float cool = age / trail;
-			vec3 gold = mix(vec3(1.0, 0.62, 0.24), vec3(1.0, 0.20, 0.03), smoothstep(0.0, 0.7, cool));
+			float polvo = clamp(glitter * 1.2 + 0.5 * smoothstep(0.3, 0.6, trail), 0.0, 1.0);
+			float ancho = max(width * 1.5, mix(0.6, 0.65 + 0.95 * pow(age, 0.8), polvo));
+			ancho = max(ancho, 1.8 / ppm());
+			outp = a + vec2(-tan2.y, tan2.x) * corner.y * ancho * px_per_m(p.z);
+			float dr = max(drag, 0.05);
+			float metro = length(v0) * (1.0 - exp(-dr * te)) / dr + grav / dr * te;
+			v_uv = vec2(metro, corner.y * ancho);
+			v_k = vec4(age, 0.20 + 0.22 * r2.z, polvo, width * mix(0.36, 0.24, glitter));
+			float cool = age / trail * mix(1.0, 0.55, glitter);
+			vec3 gold = mix(vec3(1.0, 0.66, 0.24), vec3(1.0, 0.27, 0.04), smoothstep(0.05, 0.9, cool));
 			vec3 k = mix(mix(hue, vec3(1.0, 0.9, 0.8), exp(-te * 7.0) * 0.8), gold, max(glitter, smoothstep(0.2, 0.9, cool) * 0.75));
 			float u = te / li;
 			float env = u < 1.0 ? 1.0 - smoothstep(0.7, 1.0, u) : 0.0;
-			env *= pow(max(0.0, 1.0 - seg), 1.8);
-			c = k * env * power * 0.34 * trail_power * bright * min(1.0, w / wm) * (is_core ? 0.4 : 1.0) * mix(1.0, 0.26 * smoothstep(0.0, 0.12, seg + 0.03) * (1.0 - 0.5 * u), glitter);
+			env *= mix(pow(max(0.0, 1.0 - seg), 1.6), (1.0 - seg * seg) * exp(-age * 0.30), glitter);
+			env *= mix(1.0, mix(0.35, 1.0, smoothstep(3.0, 50.0, metro)), glitter) * (1.0 + 0.9 * exp(-te * 4.0));
+			float base = env * power * trail_power * bright * (is_core ? 0.4 : 1.0);
+			c = k * base * mix(0.40, 0.21, glitter);
+			v_polvo = mix(k, mix(vec3(1.0, 0.68, 0.26), vec3(1.0, 0.30, 0.04), smoothstep(0.1, 1.9, age)), 0.25 + 0.6 * glitter) * base * mix(0.18, 0.17, glitter);
 		}
 	}
 	if (kind != 4 && tl <= 0.0) outp = vec2(-100.0);
-	v_col = c;
+	v_col = app_tinte(c, id);
+	v_polvo = app_tinte(v_polvo, id);
 	VERTEX = outp;
-}
-
-float ruido1(float x, float id) {
-	float i = floor(x);
-	float f = x - i;
-	return mix(hash3(id + 20000.0, i).x, hash3(id + 20000.0, i + 1.0).x, f * f * (3.0 - 2.0 * f));
 }
 
 void fragment() {
@@ -163,8 +169,8 @@ void fragment() {
 		float r2 = dot(d, d);
 		g = max(0.0, exp(-r2 * 3.4) + 0.06 * exp(-r2 * 0.8) - 0.0007);
 	} else {
-		g = max(0.0, exp(-v_uv.y * v_uv.y * 4.0) - 0.018);
-		g *= 0.45 + 1.1 * ruido1(v_te * 26.0, v_id) * (0.5 + ruido1(v_te * 9.0, v_id + 7.0));
+		COLOR = vec4(estela(v_uv, v_col, v_polvo, v_k.xyz, v_id, v_k.w), 1.0);
+		g = -1.0;
 	}
-	COLOR = vec4(v_col * g, 1.0);
+	if (g >= 0.0) COLOR = vec4(v_col * g, 1.0);
 }

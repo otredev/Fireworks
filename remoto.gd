@@ -319,13 +319,13 @@ func _efecto(tipos: Dictionary, nombre: String, t: String) -> void:
 	var clave := codigo.hash()
 	if not _compilados.has(clave):
 		_compilados[clave] = Efectos.compilar(codigo)
-	if _compilados[clave] == null:
+	if _compilados[clave].is_empty():
 		errores.append(tr("%s: el código del efecto no funciona. Cópialo de nuevo completo") % nombre)
 		return
 	var num := func(k: String, por: float, a: float, b: float) -> float:
 		return clampf(float(p[k]), a, b) if p.has(k) and str(p[k]).is_valid_float() else por
 	var sigue := simple(p.get("sigue", "no")) in ["si", "true", "1"]
-	var d := {cat = "Nuevos", busca = str(p.get("busca", "")).left(120), directo = true, efecto = _compilados[clave],
+	var d := {cat = "Nuevos", busca = str(p.get("busca", "")).left(120), directo = true, efecto = _compilados[clave][0],
 		n = int(num.call("n", 200.0, 1.0, 5000.0)), dura = num.call("duracion", 5.0, 0.5, 40.0), sigue = sigue,
 		azar = not sigue and not simple(p.get("azar", "si")) in ["no", "false", "0"]}
 	d.directo = sigue or not simple(p.get("cohete", "no")) in ["si", "true", "1"]     # con cohete, sube antes de estallar
@@ -336,6 +336,9 @@ func _efecto(tipos: Dictionary, nombre: String, t: String) -> void:
 	d.color = c if c != Vector3.ZERO else Tipos.ORO
 	if p.get("sonido", "") in Efectos.SONIDOS:
 		d.sonido = p.sonido
+	if _compilados[clave].size() > 1:
+		d.efecto_cintas = _compilados[clave][1]
+		d.cintas = int(num.call("cintas", 200.0, 1.0, 600.0))
 	d.volumen = num.call("volumen", 1.0, 0.0, 2.0)
 	d.tono = num.call("tono", 1.0, 0.5, 2.0)
 	# «crepitar 1.9, estallido1 1.1 0.2»: más sonidos, con el segundo en que suenan y su tamaño (1 = normal).

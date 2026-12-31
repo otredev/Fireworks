@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode blend_add, unshaded;
 // Vela romana: bolas que suben una a una y sueltan chispas sueltas, cada una con su propia caida.
 #include "comun.gdshaderinc"
+#include "estelas.gdshaderinc"
 uniform float bolas = 12.0;
 uniform float ritmo = 0.62;    // segundos entre disparos
 uniform float speed = 120.0;
@@ -15,6 +16,8 @@ uniform vec3 color_fijo = vec3(0.0);
 varying vec3 v_col;
 varying vec2 v_uv;
 varying flat float v_raya;
+varying vec2 v_m;
+varying flat vec4 v_info;     // bola, metros de la cola, semiancho, vida
 
 // main.gd usa la misma cuenta para el sonido.
 float nace(float b) { return b * ritmo + 0.16 * sin(b * 12.9898 + seed); }
@@ -43,6 +46,8 @@ void vertex() {
 	float id = VERTEX.x;
 	v_uv = UV;
 	v_raya = 0.0;
+	v_m = vec2(0.0);
+	v_info = vec4(0.0);
 	v_col = vec3(0.0);
 	vec2 o = vec2(-100.0);
 	float ppm = px_per_m(0.0);
@@ -63,13 +68,17 @@ void vertex() {
 				v_col = hue * 15.0 * vivo * (0.88 + 0.24 * f);
 			} else {
 				// Rastro luminoso continuo, como lo capta el ojo: ancho en la bola y afilado atras.
-				vec2 q = project(lugar(v, max(0.0, s - 0.13 * sqrt(cola))));
+				vec2 q = project(lugar(v, max(0.0, s - 0.34 * sqrt(cola))));
 				vec2 d = p - q;
 				float l = max(length(d), 0.001);
 				d /= l;
 				v_raya = 1.0;
-				o = mix(q, p, UV.x * 0.5 + 0.5) + vec2(-d.y, d.x) * UV.y * max(ppm * 1.0, 1.5) * 1.6;
-				v_col = mix(hue, vec3(1.0, 0.55, 0.2), 0.45) * 3.2 * vivo;
+				float w = max(1.9, 1.8 / ppm);
+				o = mix(q, p, UV.x * 0.5 + 0.5) + vec2(-d.y, d.x) * UV.y * w * ppm;
+				float largo = l / ppm;
+				v_m = vec2(length(v) * (1.0 - exp(-drag * s)) / drag - (0.5 - UV.x * 0.5) * largo, UV.y * w);
+				v_info = vec4(b, largo, w, 0.0);
+				v_col = hue * vivo;
 			}
 		}
 	} else {
@@ -99,10 +108,14 @@ void fragment() {
 	float g;
 	if (v_raya > 0.5) {
 		float x = v_uv.x * 0.5 + 0.5;
-		float y = v_uv.y / mix(0.25, 1.0, x);
-		g = max(0.0, exp(-y * y * 3.5) - 0.03) * x * x * smoothstep(1.0, 0.9, x);
+		float edad = (1.0 - x) * 0.6;
+		vec3 oro = mix(vec3(1.0, 0.70, 0.32), vec3(1.0, 0.30, 0.05), 1.0 - x);
+		float brillo = max(v_col.r, max(v_col.g, v_col.b));
+		vec3 c = estela(v_m, mix(v_col, oro * brillo, 0.35 * (1.0 - x)) * 5.5, mix(v_col, oro * brillo, 0.75) * 7.0, vec3(edad + 0.12, 0.42, 1.0), v_info.x, 0.24);
+		COLOR = vec4(c * x * x * smoothstep(1.0, 0.94, x), 1.0);
+		g = -1.0;
 	} else {
 		g = max(0.0, exp(-dot(v_uv, v_uv) * 5.0) - 0.0068);
 	}
-	COLOR = vec4(v_col * g, 1.0);
+	if (g >= 0.0) COLOR = vec4(v_col * g, 1.0);
 }
